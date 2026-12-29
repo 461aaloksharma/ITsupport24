@@ -48,7 +48,9 @@ form{max-width:440px}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center
 <script>
 const SUPABASE_URL='https://bteqzcbqluuhxzaehaav.supabase.co';
 const SUPABASE_ANON_KEY='sb_publishable_cZ4rCVvr3_kORF0b6z5cuQ_-qzqeKP8';
-const db=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY);
+const db=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY,{
+  auth:{detectSessionInUrl:false,persistSession:true,autoRefreshToken:true,flowType:'pkce'}
+});
 const $=s=>document.querySelector(s);let currentTable='profiles',currentRows=[];
 function msg(el,text,bad=false){el.textContent=text;el.classList.remove('hidden');el.classList.toggle('error',bad)}
 function val(v){return v==null?'':typeof v==='object'?JSON.stringify(v):String(v)}
@@ -66,16 +68,41 @@ document.querySelectorAll('[data-table]').forEach(b=>b.onclick=()=>{document.que
 $('#refresh').onclick=async()=>{await counts();await loadTable(currentTable)};$('#logout').onclick=async()=>{await db.auth.signOut();location.reload()};
 (async()=>{
  try{
-  // Let Supabase JS v2 process recovery URLs automatically.
-  const {data:{session},error}=await db.auth.getSession();
-  if(error) throw error;
-  const hp=new URLSearchParams(location.hash.replace(/^#/,'')); 
-  const recovery=hp.get('type')==='recovery';
-  if(session && recovery) showReset('Recovery session verified. Enter your new password.');
-  else if(session){try{await openDashboard(session)}catch(e){await db.auth.signOut();msg($('#loginStatus'),e.message,true)}}
-  else if(recovery || new URL(location.href).searchParams.has('code'))
-    showReset('No recovery session was created from this link. Open the newest complete reset email link in the same Chrome browser.');
- }catch(err){msg($('#loginStatus'),'Authentication initialization failed: '+err.message,true)}
-})();;
+  const url=new URL(window.location.href);
+  const hash=new URLSearchParams(url.hash.replace(/^#/,'')); 
+  const query=url.searchParams;
+  const isRecovery=hash.get('type')==='recovery' || query.get('type')==='recovery';
+  let authError=null, session=null;
+  const code=query.get('code');
+
+  if(code){
+    const result=await db.auth.exchangeCodeForSession(code);
+    authError=result.error; session=result.data?.session||null;
+  } else if(hash.get('access_token') && hash.get('refresh_token')){
+    const result=await db.auth.setSession({access_token:hash.get('access_token'),refresh_token:hash.get('refresh_token')});
+    authError=result.error; session=result.data?.session||null;
+  } else if((query.get('token_hash')||hash.get('token_hash')) && isRecovery){
+    const result=await db.auth.verifyOtp({token_hash:query.get('token_hash')||hash.get('token_hash'),type:'recovery'});
+    authError=result.error; session=result.data?.session||null;
+  } else {
+    const result=await db.auth.getSession();
+    authError=result.error; session=result.data?.session||null;
+  }
+  if(authError) throw authError;
+  if(code || hash.get('access_token') || query.get('token_hash') || hash.get('token_hash')){
+    history.replaceState({},document.title,url.pathname);
+  }
+  if(session && isRecovery){
+    showReset('Recovery link verified. Enter your new password.');
+  } else if(session){
+    try{await openDashboard(session)}
+    catch(e){await db.auth.signOut();msg($('#loginStatus'),e.message,true)}
+  } else if(isRecovery || code || query.get('token_hash') || hash.get('token_hash')){
+    showReset('Recovery link detected, but Supabase did not create a session. The link may have expired or already been used. Open the newest reset email link once in this same browser.');
+  }
+ }catch(err){
+  msg($('#loginStatus'),'Could not verify reset link: '+(err.message||String(err)),true);
+ }
+})();
 </script>
 </body></html>
