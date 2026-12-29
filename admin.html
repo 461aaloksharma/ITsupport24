@@ -28,101 +28,42 @@ form{max-width:440px}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center
 <main>
 <section id="loginCard" class="card">
 <h1>Admin Login</h1><p class="muted">Sign in using your Supabase administrator account.</p>
-<form id="loginForm">
-<label>Email<input id="email" type="email" autocomplete="username" required></label>
-<label>Password<input id="password" type="password" autocomplete="current-password" required></label>
-<button class="btn primary">Login</button>
-</form>
+<form id="loginForm"><label>Email<input id="email" type="email" autocomplete="username" required></label><label>Password<input id="password" type="password" autocomplete="current-password" required></label><button class="btn primary">Login</button></form>
 <p><a href="#" id="forgotLink">Forgot password?</a></p><div id="loginStatus" class="notice hidden"></div>
 </section>
 <section id="resetCard" class="card hidden">
 <h1>Set New Password</h1><p class="muted">Enter and confirm your new password.</p>
-<form id="resetForm">
-<label>New Password<input id="newPassword" type="password" minlength="8" required></label>
-<label>Confirm Password<input id="confirmPassword" type="password" minlength="8" required></label>
-<button class="btn primary">Update Password</button>
-</form><div id="resetStatus" class="notice hidden"></div>
+<form id="resetForm"><label>New Password<input id="newPassword" type="password" minlength="8" required></label><label>Confirm Password<input id="confirmPassword" type="password" minlength="8" required></label><button class="btn primary">Update Password</button></form>
+<div id="resetStatus" class="notice hidden"></div>
 </section>
 <section id="dashboard" class="hidden">
-<div class="card">
-<div class="row" style="justify-content:space-between"><div><p class="muted">PRIVATE ADMIN AREA</p><h1>Admin Dashboard</h1><div id="who" class="muted"></div></div><button id="logout" class="btn light">Logout</button></div>
-<div class="stats">
-<div class="stat"><strong id="nProfiles">—</strong>Customers / Profiles</div>
-<div class="stat"><strong id="nPartners">—</strong>Partner Applications</div>
-<div class="stat"><strong id="nDevices">—</strong>Device Listings</div>
-<div class="stat"><strong id="nBookings">—</strong>Service Bookings</div>
-</div>
-<div class="notice">Records are loaded from Supabase. Edit/Delete buttons appear only when a row has an <b>id</b> column. Review changes before saving.</div>
-</div>
-<div class="card">
-<h2>Management</h2>
-<div class="tabs">
-<button class="tab active" data-table="profiles">Customers</button>
-<button class="tab" data-table="partner_applications">Partners</button>
-<button class="tab" data-table="device_listings">Device Listings</button>
-<button class="tab" data-table="service_bookings">Service Bookings</button>
-</div>
-<div class="row" style="margin-bottom:12px"><button id="refresh" class="btn light">Refresh</button><span id="tableStatus" class="muted"></span></div>
-<div id="tableArea" class="tablewrap"></div>
-</div>
+<div class="card"><div class="row" style="justify-content:space-between"><div><p class="muted">PRIVATE ADMIN AREA</p><h1>Admin Dashboard</h1><div id="who" class="muted"></div></div><button id="logout" class="btn light">Logout</button></div>
+<div class="stats"><div class="stat"><strong id="nProfiles">—</strong>Customers / Profiles</div><div class="stat"><strong id="nPartners">—</strong>Partner Applications</div><div class="stat"><strong id="nDevices">—</strong>Device Listings</div><div class="stat"><strong id="nBookings">—</strong>Service Bookings</div></div>
+<div class="notice">Records are loaded from Supabase. Edit/Delete buttons appear only when a row has an <b>id</b> column.</div></div>
+<div class="card"><h2>Management</h2><div class="tabs"><button class="tab active" data-table="profiles">Customers</button><button class="tab" data-table="partner_applications">Partners</button><button class="tab" data-table="device_listings">Device Listings</button><button class="tab" data-table="service_bookings">Service Bookings</button></div>
+<div class="row" style="margin-bottom:12px"><button id="refresh" class="btn light">Refresh</button><span id="tableStatus" class="muted"></span></div><div id="tableArea" class="tablewrap"></div></div>
 </section>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 const SUPABASE_URL='https://bteqzcbqluuhxzaehaav.supabase.co';
 const SUPABASE_ANON_KEY='sb_publishable_cZ4rCVvr3_kORF0b6z5cuQ_-qzqeKP8';
-const db=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY);
+const db=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY,{auth:{detectSessionInUrl:false,persistSession:true,autoRefreshToken:true}});
 const $=s=>document.querySelector(s);let currentTable='profiles',currentRows=[];
 function msg(el,text,bad=false){el.textContent=text;el.classList.remove('hidden');el.classList.toggle('error',bad)}
 function val(v){return v==null?'':typeof v==='object'?JSON.stringify(v):String(v)}
-async function adminCheck(session){
- const {data,error}=await db.from('profiles').select('role,full_name').eq('id',session.user.id).maybeSingle();
- if(error)throw error;if(!data||data.role!=='admin')throw new Error('This account does not have admin role in profiles.');
- $('#who').textContent=(data.full_name||session.user.email)+' · '+session.user.email;
-}
-async function openDashboard(session){
- await adminCheck(session);$('#loginCard').classList.add('hidden');$('#resetCard').classList.add('hidden');$('#dashboard').classList.remove('hidden');
- await counts();await loadTable(currentTable);
-}
-async function counts(){
- const items=[['profiles','nProfiles'],['partner_applications','nPartners'],['device_listings','nDevices'],['service_bookings','nBookings']];
- for(const [t,id] of items){const {count,error}=await db.from(t).select('*',{count:'exact',head:true});$('#'+id).textContent=error?'—':(count??0)}
-}
-async function loadTable(name){
- currentTable=name;$('#tableStatus').textContent='Loading '+name+'…';$('#tableArea').innerHTML='';
- const {data,error}=await db.from(name).select('*').limit(100);
- if(error){$('#tableStatus').textContent='Cannot load '+name+': '+error.message;return}
- currentRows=data||[];$('#tableStatus').textContent=currentRows.length+' record(s), maximum 100 shown.';
- if(!currentRows.length){$('#tableArea').innerHTML='<p class="muted">No records found in this table.</p>';return}
- const cols=[...new Set(currentRows.flatMap(r=>Object.keys(r)))],table=document.createElement('table'),thead=document.createElement('thead'),hr=document.createElement('tr');
- cols.forEach(c=>{let th=document.createElement('th');th.textContent=c;hr.appendChild(th)});
- let act=document.createElement('th');act.textContent='Actions';hr.appendChild(act);thead.appendChild(hr);table.appendChild(thead);
- const body=document.createElement('tbody');
- currentRows.forEach((r,i)=>{let tr=document.createElement('tr');cols.forEach(c=>{let td=document.createElement('td');td.textContent=val(r[c]);tr.appendChild(td)});
- let td=document.createElement('td');td.className='actions';
- if(r.id){let edit=document.createElement('button');edit.className='btn light';edit.textContent='Edit';edit.onclick=()=>editRow(r);td.appendChild(edit);
- let del=document.createElement('button');del.className='btn danger';del.textContent='Delete';del.onclick=()=>deleteRow(r);td.appendChild(del)}
- else td.textContent='—';tr.appendChild(td);body.appendChild(tr)});
- table.appendChild(body);$('#tableArea').appendChild(table);
-}
-async function editRow(row){
- const editable={...row};delete editable.id;delete editable.created_at;
- const raw=prompt('Edit row JSON. Keep column names unchanged:',JSON.stringify(editable,null,2));if(raw===null)return;
- let patch;try{patch=JSON.parse(raw);if(!patch||Array.isArray(patch)||typeof patch!=='object')throw Error()}catch(e){alert('Invalid JSON. No changes saved.');return}
- const {error}=await db.from(currentTable).update(patch).eq('id',row.id);
- if(error){alert('Update failed: '+error.message);return}await counts();await loadTable(currentTable);
-}
-async function deleteRow(row){
- if(!confirm('Are you sure you want to delete this record? This cannot be undone.'))return;
- const {error}=await db.from(currentTable).delete().eq('id',row.id);
- if(error){alert('Delete failed: '+error.message);return}await counts();await loadTable(currentTable);
-}
+async function adminCheck(session){const {data,error}=await db.from('profiles').select('role,full_name').eq('id',session.user.id).maybeSingle();if(error)throw error;if(!data||data.role!=='admin')throw new Error('This account does not have admin role in profiles.');$('#who').textContent=(data.full_name||session.user.email)+' · '+session.user.email}
+async function openDashboard(session){await adminCheck(session);$('#loginCard').classList.add('hidden');$('#resetCard').classList.add('hidden');$('#dashboard').classList.remove('hidden');await counts();await loadTable(currentTable)}
+async function counts(){for(const [t,id] of [['profiles','nProfiles'],['partner_applications','nPartners'],['device_listings','nDevices'],['service_bookings','nBookings']]){const {count,error}=await db.from(t).select('*',{count:'exact',head:true});$('#'+id).textContent=error?'—':(count??0)}}
+async function loadTable(name){currentTable=name;$('#tableStatus').textContent='Loading '+name+'…';$('#tableArea').innerHTML='';const {data,error}=await db.from(name).select('*').limit(100);if(error){$('#tableStatus').textContent='Cannot load '+name+': '+error.message;return}currentRows=data||[];$('#tableStatus').textContent=currentRows.length+' record(s), maximum 100 shown.';if(!currentRows.length){$('#tableArea').innerHTML='<p class="muted">No records found in this table.</p>';return}const cols=[...new Set(currentRows.flatMap(r=>Object.keys(r)))],table=document.createElement('table'),thead=document.createElement('thead'),hr=document.createElement('tr');cols.forEach(c=>{let th=document.createElement('th');th.textContent=c;hr.appendChild(th)});let act=document.createElement('th');act.textContent='Actions';hr.appendChild(act);thead.appendChild(hr);table.appendChild(thead);const body=document.createElement('tbody');currentRows.forEach(r=>{let tr=document.createElement('tr');cols.forEach(c=>{let td=document.createElement('td');td.textContent=val(r[c]);tr.appendChild(td)});let td=document.createElement('td');td.className='actions';if(r.id){let edit=document.createElement('button');edit.className='btn light';edit.textContent='Edit';edit.onclick=()=>editRow(r);td.appendChild(edit);let del=document.createElement('button');del.className='btn danger';del.textContent='Delete';del.onclick=()=>deleteRow(r);td.appendChild(del)}else td.textContent='—';tr.appendChild(td);body.appendChild(tr)});table.appendChild(body);$('#tableArea').appendChild(table)}
+async function editRow(row){const editable={...row};delete editable.id;delete editable.created_at;const raw=prompt('Edit row JSON. Keep column names unchanged:',JSON.stringify(editable,null,2));if(raw===null)return;let patch;try{patch=JSON.parse(raw);if(!patch||Array.isArray(patch)||typeof patch!=='object')throw Error()}catch(e){alert('Invalid JSON. No changes saved.');return}const {error}=await db.from(currentTable).update(patch).eq('id',row.id);if(error){alert('Update failed: '+error.message);return}await counts();await loadTable(currentTable)}
+async function deleteRow(row){if(!confirm('Are you sure you want to delete this record? This cannot be undone.'))return;const {error}=await db.from(currentTable).delete().eq('id',row.id);if(error){alert('Delete failed: '+error.message);return}await counts();await loadTable(currentTable)}
 $('#loginForm').onsubmit=async e=>{e.preventDefault();msg($('#loginStatus'),'Signing in…');const {data,error}=await db.auth.signInWithPassword({email:$('#email').value.trim(),password:$('#password').value});if(error){msg($('#loginStatus'),error.message,true);return}try{await openDashboard(data.session)}catch(err){await db.auth.signOut();msg($('#loginStatus'),err.message,true)}};
 $('#forgotLink').onclick=async e=>{e.preventDefault();const email=$('#email').value.trim();if(!email){msg($('#loginStatus'),'Enter your registered email first.',true);$('#email').focus();return}msg($('#loginStatus'),'Sending recovery email…');const {error}=await db.auth.resetPasswordForEmail(email,{redirectTo:'https://461aaloksharma.github.io/ITsupport24/admin.html'});if(error)msg($('#loginStatus'),error.message,true);else msg($('#loginStatus'),'Recovery email sent. Open the newest email link to set a new password here.')};
-$('#resetForm').onsubmit=async e=>{e.preventDefault();let a=$('#newPassword').value,b=$('#confirmPassword').value;if(a.length<8){msg($('#resetStatus'),'Password must be at least 8 characters.',true);return}if(a!==b){msg($('#resetStatus'),'Passwords do not match.',true);return}msg($('#resetStatus'),'Updating password…');const {error}=await db.auth.updateUser({password:a});if(error){msg($('#resetStatus'),error.message,true);return}msg($('#resetStatus'),'Password updated. You can now log in.');await db.auth.signOut();$('#resetForm').reset();setTimeout(()=>{$('#resetCard').classList.add('hidden');$('#loginCard').classList.remove('hidden')},1600)};
-db.auth.onAuthStateChange((event)=>{if(event==='PASSWORD_RECOVERY'){$('#loginCard').classList.add('hidden');$('#dashboard').classList.add('hidden');$('#resetCard').classList.remove('hidden')}});
+function showReset(text='Recovery link verified. Enter your new password.'){ $('#loginCard').classList.add('hidden');$('#dashboard').classList.add('hidden');$('#resetCard').classList.remove('hidden');msg($('#resetStatus'),text)}
+$('#resetForm').onsubmit=async e=>{e.preventDefault();const a=$('#newPassword').value,b=$('#confirmPassword').value;if(a.length<8){msg($('#resetStatus'),'Password must be at least 8 characters.',true);return}if(a!==b){msg($('#resetStatus'),'Passwords do not match.',true);return}const {data:{session},error:se}=await db.auth.getSession();if(se||!session){msg($('#resetStatus'),'Recovery session missing or expired. Request one fresh reset email and open its newest link in Chrome.',true);return}msg($('#resetStatus'),'Updating password…');const {error}=await db.auth.updateUser({password:a});if(error){msg($('#resetStatus'),error.message,true);return}msg($('#resetStatus'),'Password updated successfully. You can now log in.');await db.auth.signOut();$('#resetForm').reset();setTimeout(()=>{$('#resetCard').classList.add('hidden');$('#loginCard').classList.remove('hidden')},1600)};
 document.querySelectorAll('[data-table]').forEach(b=>b.onclick=()=>{document.querySelectorAll('[data-table]').forEach(x=>x.classList.toggle('active',x===b));loadTable(b.dataset.table)});
 $('#refresh').onclick=async()=>{await counts();await loadTable(currentTable)};$('#logout').onclick=async()=>{await db.auth.signOut();location.reload()};
-(async()=>{const {data:{session}}=await db.auth.getSession();const hp=new URLSearchParams(location.hash.replace(/^#/,''));if(hp.get('type')==='recovery'){$('#loginCard').classList.add('hidden');$('#resetCard').classList.remove('hidden')}else if(session){try{await openDashboard(session)}catch(e){await db.auth.signOut();msg($('#loginStatus'),e.message,true)}}})();
+(async()=>{try{const url=new URL(location.href);const code=url.searchParams.get('code');const hp=new URLSearchParams(url.hash.replace(/^#/,''));if(code){const {data,error}=await db.auth.exchangeCodeForSession(code);if(error)throw error;if(data.session)showReset();url.searchParams.delete('code');history.replaceState({},document.title,url.pathname+url.search+url.hash)}else if(hp.get('access_token')&&hp.get('refresh_token')){const {data,error}=await db.auth.setSession({access_token:hp.get('access_token'),refresh_token:hp.get('refresh_token')});if(error)throw error;if(data.session)showReset();history.replaceState({},document.title,url.pathname+url.search)}else{const {data:{session}}=await db.auth.getSession();if(session){if(hp.get('type')==='recovery')showReset();else try{await openDashboard(session)}catch(e){await db.auth.signOut();msg($('#loginStatus'),e.message,true)}}else if(hp.get('type')==='recovery')showReset('Recovery link detected, but no session token was found. Please open the complete newest email link in Chrome.')}}catch(err){showReset('Recovery link verification failed: '+(err.message||'Unknown error')+'. Please request a fresh reset email.')}})();
 </script>
 </body></html>
