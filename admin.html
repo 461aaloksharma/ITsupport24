@@ -48,7 +48,7 @@ form{max-width:440px}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center
 <script>
 const SUPABASE_URL='https://bteqzcbqluuhxzaehaav.supabase.co';
 const SUPABASE_ANON_KEY='sb_publishable_cZ4rCVvr3_kORF0b6z5cuQ_-qzqeKP8';
-const db=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY,{auth:{detectSessionInUrl:false,persistSession:true,autoRefreshToken:true}});
+const db=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY);
 const $=s=>document.querySelector(s);let currentTable='profiles',currentRows=[];
 function msg(el,text,bad=false){el.textContent=text;el.classList.remove('hidden');el.classList.toggle('error',bad)}
 function val(v){return v==null?'':typeof v==='object'?JSON.stringify(v):String(v)}
@@ -64,6 +64,18 @@ function showReset(text='Recovery link verified. Enter your new password.'){ $('
 $('#resetForm').onsubmit=async e=>{e.preventDefault();const a=$('#newPassword').value,b=$('#confirmPassword').value;if(a.length<8){msg($('#resetStatus'),'Password must be at least 8 characters.',true);return}if(a!==b){msg($('#resetStatus'),'Passwords do not match.',true);return}const {data:{session},error:se}=await db.auth.getSession();if(se||!session){msg($('#resetStatus'),'Recovery session missing or expired. Request one fresh reset email and open its newest link in Chrome.',true);return}msg($('#resetStatus'),'Updating password…');const {error}=await db.auth.updateUser({password:a});if(error){msg($('#resetStatus'),error.message,true);return}msg($('#resetStatus'),'Password updated successfully. You can now log in.');await db.auth.signOut();$('#resetForm').reset();setTimeout(()=>{$('#resetCard').classList.add('hidden');$('#loginCard').classList.remove('hidden')},1600)};
 document.querySelectorAll('[data-table]').forEach(b=>b.onclick=()=>{document.querySelectorAll('[data-table]').forEach(x=>x.classList.toggle('active',x===b));loadTable(b.dataset.table)});
 $('#refresh').onclick=async()=>{await counts();await loadTable(currentTable)};$('#logout').onclick=async()=>{await db.auth.signOut();location.reload()};
-(async()=>{try{const url=new URL(location.href);const code=url.searchParams.get('code');const hp=new URLSearchParams(url.hash.replace(/^#/,''));if(code){const {data,error}=await db.auth.exchangeCodeForSession(code);if(error)throw error;if(data.session)showReset();url.searchParams.delete('code');history.replaceState({},document.title,url.pathname+url.search+url.hash)}else if(hp.get('access_token')&&hp.get('refresh_token')){const {data,error}=await db.auth.setSession({access_token:hp.get('access_token'),refresh_token:hp.get('refresh_token')});if(error)throw error;if(data.session)showReset();history.replaceState({},document.title,url.pathname+url.search)}else{const {data:{session}}=await db.auth.getSession();if(session){if(hp.get('type')==='recovery')showReset();else try{await openDashboard(session)}catch(e){await db.auth.signOut();msg($('#loginStatus'),e.message,true)}}else if(hp.get('type')==='recovery')showReset('Recovery link detected, but no session token was found. Please open the complete newest email link in Chrome.')}}catch(err){showReset('Recovery link verification failed: '+(err.message||'Unknown error')+'. Please request a fresh reset email.')}})();
+(async()=>{
+ try{
+  // Let Supabase JS v2 process recovery URLs automatically.
+  const {data:{session},error}=await db.auth.getSession();
+  if(error) throw error;
+  const hp=new URLSearchParams(location.hash.replace(/^#/,'')); 
+  const recovery=hp.get('type')==='recovery';
+  if(session && recovery) showReset('Recovery session verified. Enter your new password.');
+  else if(session){try{await openDashboard(session)}catch(e){await db.auth.signOut();msg($('#loginStatus'),e.message,true)}}
+  else if(recovery || new URL(location.href).searchParams.has('code'))
+    showReset('No recovery session was created from this link. Open the newest complete reset email link in the same Chrome browser.');
+ }catch(err){msg($('#loginStatus'),'Authentication initialization failed: '+err.message,true)}
+})();;
 </script>
 </body></html>
