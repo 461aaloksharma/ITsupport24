@@ -71,9 +71,9 @@ $('#refresh').onclick=async()=>{await counts();await loadTable(currentTable)};$(
   const url=new URL(window.location.href);
   const hash=new URLSearchParams(url.hash.replace(/^#/,'')); 
   const query=url.searchParams;
-  const isRecovery=hash.get('type')==='recovery' || query.get('type')==='recovery';
-  let authError=null, session=null;
   const code=query.get('code');
+  const isRecovery=!!code || !!hash.get('access_token') || hash.get('type')==='recovery' || query.get('type')==='recovery';
+  let authError=null, session=null;
 
   if(code){
     const result=await db.auth.exchangeCodeForSession(code);
